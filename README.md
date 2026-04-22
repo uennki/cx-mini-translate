@@ -1,4 +1,4 @@
-# TranslateBar
+# cx-mini-translate
 
 一款轻量级 macOS 菜单栏翻译工具，支持文字翻译与截图 OCR 翻译，让你在不打断工作流的情况下快速完成中英互译。
 
