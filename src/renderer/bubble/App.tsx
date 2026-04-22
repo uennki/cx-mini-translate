@@ -8,9 +8,6 @@ export default function BubbleApp(): React.ReactElement {
     return window.electronAPI.onBubbleResult((result) => {
       if (result.error) { setError(result.error); setText('') }
       else { setText(result.text); setError('') }
-      if (result.text !== '翻译中…') {
-        setTimeout(() => { setText(''); setError('') }, 4000)
-      }
     })
   }, [])
 

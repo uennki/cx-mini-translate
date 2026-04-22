@@ -5,7 +5,9 @@
   "main": "./out/main/index.js",
   "scripts": {
     "start": "electron-vite preview",
-    "dev": "electron-vite dev",
+    "dev": "npm run dev:stop && electron-vite dev",
+    "dev:stop": "pkill -f '/Users/zhangjitang/Desktop/translateBar/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron' || true",
+    "dev:status": "ps aux | rg '/Users/zhangjitang/Desktop/translateBar/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron|electron-vite' || true",
     "build": "electron-vite build",
     "test": "vitest run",
     "test:watch": "vitest"

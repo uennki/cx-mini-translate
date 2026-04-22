@@ -5,52 +5,258 @@ export default function MainApp(): React.ReactElement {
   const [resultText, setResultText] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [hasOcrResult, setHasOcrResult] = useState(false)
 
   useEffect(() => {
     return window.electronAPI.onMainResult((result) => {
-      setLoading(false)
-      if (result.error) { setError(result.error); setResultText('') }
-      else { setResultText(result.text); setError('') }
+      setLoading(Boolean(result.loading))
+      if (result.sourceText !== undefined) {
+        setInputText(result.sourceText)
+        setHasOcrResult(result.sourceText.trim().length > 0)
+      }
+      if (result.error) {
+        setError(result.error)
+        setResultText('')
+      } else {
+        setResultText(result.text || '')
+        setError('')
+      }
     })
   }, [])
 
   async function handleTranslate(): Promise<void> {
     if (!inputText.trim()) return
-    setLoading(true); setError(''); setResultText('')
-    const result = await window.electronAPI.translateText(inputText, '')
+    setLoading(true)
+    setError('')
+    setResultText('')
+    setHasOcrResult(false)
+    const result = await window.electronAPI.translateText(inputText)
     setLoading(false)
     if (result.error) setError(result.error)
     else setResultText(result.text)
   }
 
+  const labelText = hasOcrResult ? '识别原文' : '输入文本'
+  const inputHint = hasOcrResult ? '截图识别出的原文会显示在这里' : '输入要翻译的文字，按 Command + Enter 快速翻译'
+
   const s: Record<string, React.CSSProperties> = {
-    wrap: { fontFamily: '-apple-system, sans-serif', display: 'flex', flexDirection: 'column', height: '100vh', background: '#f5f5f7', padding: 16, boxSizing: 'border-box', gap: 10 },
-    ta: { flex: 1, padding: '10px 12px', borderRadius: 10, border: '1px solid #d2d2d7', fontSize: 15, resize: 'none', outline: 'none', fontFamily: 'inherit', background: 'white' },
-    result: { flex: 1, padding: '10px 12px', borderRadius: 10, background: 'white', border: '1px solid #d2d2d7', fontSize: 15, color: '#1d1d1f', whiteSpace: 'pre-wrap', overflowY: 'auto' },
-    error: { flex: 1, padding: '10px 12px', borderRadius: 10, background: '#fff2f2', border: '1px solid #ffb3b3', fontSize: 14, color: '#d70015' },
-    hint: { flex: 1, padding: '10px 12px', color: '#aeaeb2', fontSize: 14 },
-    row: { display: 'flex', gap: 8 },
-    btn: { padding: '7px 18px', background: '#007aff', color: 'white', border: 'none', borderRadius: 8, fontSize: 14, cursor: 'pointer' },
-    settingsBtn: { padding: '7px 14px', background: 'transparent', color: '#6e6e73', border: '1px solid #d2d2d7', borderRadius: 8, fontSize: 13, cursor: 'pointer' },
-    loading: { flex: 1, padding: '10px 12px', color: '#6e6e73', fontSize: 14, fontStyle: 'italic' }
+    wrap: {
+      fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif',
+      minHeight: '100vh',
+      boxSizing: 'border-box',
+      padding: 0,
+      background: 'linear-gradient(180deg, #f7f8fb 0%, #f2f3f7 100%)',
+      color: '#17181a',
+      overflow: 'hidden'
+    },
+    shell: {
+      height: '100vh',
+      borderRadius: 0,
+      padding: '8px 10px 10px',
+      background: 'rgba(255,255,255,0.92)',
+      border: 'none',
+      boxShadow: 'none',
+      display: 'flex',
+      flexDirection: 'column',
+      gap: 8,
+      boxSizing: 'border-box',
+      overflow: 'hidden'
+    },
+    topbar: {
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      gap: 12
+    },
+    headerMeta: {
+      display: 'flex',
+      alignItems: 'center',
+      gap: 6,
+      flexShrink: 0
+    },
+    shortcut: {
+      fontSize: 10,
+      fontWeight: 600,
+      color: '#59606d',
+      background: '#f2f4f7',
+      border: '1px solid #e3e6ec',
+      borderRadius: 999,
+      padding: '4px 8px'
+    },
+    content: {
+      flex: 1,
+      minHeight: 0,
+      display: 'grid',
+      gridTemplateColumns: '1fr',
+      gridTemplateRows: 'minmax(0, 1fr) minmax(0, 1fr)',
+      gap: 8,
+      overflow: 'hidden'
+    },
+    panel: {
+      minHeight: 0,
+      display: 'flex',
+      flexDirection: 'column',
+      gap: 5,
+      padding: 10,
+      borderRadius: 12,
+      background: '#fcfcfd',
+      border: '1px solid #e8ebf0',
+      boxSizing: 'border-box',
+      overflow: 'hidden'
+    },
+    panelHead: {
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12
+    },
+    label: {
+      fontSize: 11,
+      color: '#525866',
+      fontWeight: 600
+    },
+    badge: {
+      fontSize: 9,
+      color: '#667085',
+      background: '#f4f6f8',
+      border: '1px solid #e6eaf0',
+      borderRadius: 999,
+      padding: '2px 6px'
+    },
+    ta: {
+      flex: 1,
+      minHeight: 0,
+      width: '100%',
+      resize: 'none',
+      border: 'none',
+      outline: 'none',
+      background: 'transparent',
+      fontFamily: 'inherit',
+      fontSize: 12,
+      lineHeight: 1.5,
+      color: '#15171a',
+      padding: 0,
+      overflowY: 'auto'
+    },
+    output: {
+      flex: 1,
+      minHeight: 0,
+      overflowY: 'auto',
+      fontSize: 12,
+      lineHeight: 1.55,
+      color: '#15171a',
+      whiteSpace: 'pre-wrap'
+    },
+    hint: {
+      flex: 1,
+      display: 'flex',
+      alignItems: 'center',
+      color: '#9aa1ab',
+      fontSize: 12,
+      lineHeight: 1.5
+    },
+    loading: {
+      flex: 1,
+      display: 'flex',
+      alignItems: 'center',
+      color: '#6d727c',
+      fontSize: 12
+    },
+    error: {
+      flex: 1,
+      minHeight: 0,
+      overflowY: 'auto',
+      fontSize: 12,
+      lineHeight: 1.5,
+      color: '#c0342b',
+      whiteSpace: 'pre-wrap'
+    },
+    footer: {
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8
+    },
+    footerMeta: {
+      fontSize: 10,
+      color: '#8b8f97',
+      lineHeight: 1.4,
+      minWidth: 0
+    },
+    actions: {
+      display: 'flex',
+      alignItems: 'center',
+      gap: 6
+    },
+    primary: {
+      padding: '7px 12px',
+      minWidth: 64,
+      borderRadius: 10,
+      border: 'none',
+      background: '#111214',
+      color: '#ffffff',
+      fontSize: 12,
+      fontWeight: 600,
+      cursor: 'pointer'
+    },
+    secondary: {
+      padding: '7px 10px',
+      borderRadius: 10,
+      border: '1px solid #e1e5ea',
+      background: '#ffffff',
+      color: '#525866',
+      fontSize: 12,
+      fontWeight: 600,
+      cursor: 'pointer'
+    }
   }
 
   return (
     <div style={s.wrap}>
-      <textarea
-        style={s.ta}
-        placeholder="输入要翻译的文字… (⌘Enter 翻译)"
-        value={inputText}
-        onChange={(e) => setInputText(e.target.value)}
-        onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') handleTranslate() }}
-      />
-      {loading && <div style={s.loading}>翻译中…</div>}
-      {!loading && error && <div style={s.error}>{error}</div>}
-      {!loading && !error && resultText && <div style={s.result}>{resultText}</div>}
-      {!loading && !error && !resultText && <div style={s.hint}>翻译结果将显示在这里</div>}
-      <div style={s.row}>
-        <button style={s.btn} onClick={handleTranslate} disabled={loading}>翻译</button>
-        <button style={s.settingsBtn} onClick={() => window.electronAPI.openSettings()}>设置</button>
+      <div style={s.shell}>
+        <div style={s.topbar}>
+          <div style={s.headerMeta}>
+            <div style={s.shortcut}>⌥ A 打开</div>
+            <div style={s.shortcut}>⌥ S 截图</div>
+          </div>
+        </div>
+
+        <div style={s.content}>
+          <div style={s.panel}>
+            <div style={s.panelHead}>
+              <div style={s.label}>{labelText}</div>
+              <div style={s.badge}>{hasOcrResult ? 'OCR' : 'Text'}</div>
+            </div>
+            <textarea
+              style={s.ta}
+              placeholder={inputHint}
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') handleTranslate()
+              }}
+            />
+          </div>
+
+          <div style={s.panel}>
+            <div style={s.panelHead}>
+              <div style={s.label}>翻译结果</div>
+              <div style={s.badge}>Output</div>
+            </div>
+            {loading && <div style={s.loading}>正在翻译，请稍候…</div>}
+            {!loading && error && <div style={s.error}>{error}</div>}
+            {!loading && !error && resultText && <div style={s.output}>{resultText}</div>}
+            {!loading && !error && !resultText && <div style={s.hint}>翻译完成后，结果会显示在这里。</div>}
+          </div>
+        </div>
+
+        <div style={s.footer}>
+          <div style={s.footerMeta}>Command + Enter 可直接开始翻译。打开窗口时会自动清空上一次结果。</div>
+          <div style={s.actions}>
+            <button style={s.secondary} onClick={() => window.electronAPI.openSettings()}>设置</button>
+            <button style={s.primary} onClick={handleTranslate} disabled={loading}>翻译</button>
+          </div>
+        </div>
       </div>
     </div>
   )

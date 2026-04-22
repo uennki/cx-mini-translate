@@ -3,15 +3,16 @@ export const IPC = {
   TRANSLATE_IMAGE: 'translate-image',
   GET_CONFIG: 'get-config',
   SET_CONFIG: 'set-config',
-  PUSH_BUBBLE_RESULT: 'push-bubble-result',
   PUSH_MAIN_RESULT: 'push-main-result',
   OPEN_SETTINGS: 'open-settings',
   OPEN_MAIN_WINDOW: 'open-main-window',
 } as const
 
+export type TranslationEngine = 'gemini' | 'system'
+
 export interface AppConfig {
   apiKey: string
-  targetLanguage: string
+  translationEngine: TranslationEngine
 }
 
 export interface TranslateTextRequest {
@@ -26,5 +27,7 @@ export interface TranslateImageRequest {
 
 export interface TranslationResult {
   text: string
+  sourceText?: string
   error?: string
+  loading?: boolean
 }

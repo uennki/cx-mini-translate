@@ -1,0 +1,6 @@
+.env
+.env.local
+.claude
+docs
+node_modules
+out

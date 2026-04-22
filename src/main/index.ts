@@ -1,15 +1,37 @@
-import { app, BrowserWindow, ipcMain, screen } from 'electron'
+import { app, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'path'
 import { getConfig, setConfig } from './config'
-import { translateText, translateImage } from './gemini'
+import { translateImage } from './gemini'
+import { recognizeTextFromImage, startOcrHelper, stopOcrHelper } from './ocr'
+import { translateTextWithEngine } from './translator'
 import { IPC } from '../shared/types'
 import type { TranslateTextRequest, TranslateImageRequest } from '../shared/types'
 
 let mainWindow: BrowserWindow | null = null
-let bubbleWindow: BrowserWindow | null = null
 let settingsWindow: BrowserWindow | null = null
+let isQuitting = false
 
 export function getMainWindow(): BrowserWindow | null { return mainWindow }
+
+function resetMainWindowState(): void {
+  mainWindow?.webContents.send(IPC.PUSH_MAIN_RESULT, {
+    text: '',
+    sourceText: '',
+    loading: false
+  })
+}
+
+export function showMainWindow(reset = false): void {
+  if (!mainWindow) return
+  if (reset) resetMainWindowState()
+  mainWindow.setAlwaysOnTop(true, 'floating')
+  mainWindow.show()
+  mainWindow.focus()
+  mainWindow.moveTop()
+  setTimeout(() => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setAlwaysOnTop(false)
+  }, 250)
+}
 
 function loadUrl(win: BrowserWindow, page: string): void {
   if (process.env['ELECTRON_RENDERER_URL']) {
@@ -21,73 +43,80 @@ function loadUrl(win: BrowserWindow, page: string): void {
 
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
-    width: 600, height: 400, show: false, titleBarStyle: 'hiddenInset',
+    width: 680, height: 520, minWidth: 620, minHeight: 460, show: false, titleBarStyle: 'hiddenInset',
     webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false }
   })
   loadUrl(win, 'main-window')
-  win.on('close', (e) => { e.preventDefault(); win.hide() })
-  return win
-}
-
-function createBubbleWindow(): BrowserWindow {
-  const win = new BrowserWindow({
-    width: 360, height: 180, show: false, frame: false,
-    transparent: true, alwaysOnTop: true, resizable: false, skipTaskbar: true,
-    webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false }
+  win.on('close', (e) => {
+    if (isQuitting) return
+    e.preventDefault()
+    win.hide()
   })
-  loadUrl(win, 'bubble')
   return win
 }
 
 function createSettingsWindow(): BrowserWindow {
   const win = new BrowserWindow({
-    width: 460, height: 300, show: false, resizable: false, titleBarStyle: 'hiddenInset',
+    width: 700, height: 640, show: false, resizable: false, titleBarStyle: 'hiddenInset',
     webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false }
   })
   loadUrl(win, 'settings')
-  win.on('close', (e) => { e.preventDefault(); win.hide() })
+  win.on('close', (e) => {
+    if (isQuitting) return
+    e.preventDefault()
+    win.hide()
+  })
   return win
 }
 
 function registerIpcHandlers(): void {
   ipcMain.handle(IPC.TRANSLATE_TEXT, async (_e, req: TranslateTextRequest) => {
-    const { apiKey, targetLanguage } = getConfig()
-    if (!apiKey) return { text: '', error: 'API Key 未配置，请先前往设置填写 Gemini API Key' }
-    return translateText(apiKey, req.text, req.targetLanguage || targetLanguage)
+    const { apiKey, translationEngine } = getConfig()
+    if (translationEngine === 'gemini' && !apiKey) {
+      return { text: '', error: 'API Key 未配置，请先前往设置填写 Gemini API Key' }
+    }
+    return translateTextWithEngine(translationEngine, apiKey, req.text)
   })
 
   ipcMain.handle(IPC.TRANSLATE_IMAGE, async (_e, req: TranslateImageRequest) => {
-    const { apiKey, targetLanguage } = getConfig()
-    if (!apiKey) return { text: '', error: 'API Key 未配置，请先前往设置填写 Gemini API Key' }
-    return translateImage(apiKey, req.imagePath, req.targetLanguage || targetLanguage)
+    const { apiKey, translationEngine } = getConfig()
+
+    if (translationEngine === 'gemini') {
+      if (!apiKey) return { text: '', error: 'API Key 未配置，请先前往设置填写 Gemini API Key' }
+      return translateImage(apiKey, req.imagePath)
+    }
+
+    try {
+      const sourceText = await recognizeTextFromImage(req.imagePath)
+      if (!sourceText) return { text: '', sourceText: '', error: '未识别到可翻译文本' }
+      const result = await translateTextWithEngine('system', apiKey, sourceText)
+      return { ...result, sourceText }
+    } catch (error) {
+      return { text: '', error: error instanceof Error ? error.message : String(error) }
+    }
   })
 
   ipcMain.handle(IPC.GET_CONFIG, () => getConfig())
   ipcMain.handle(IPC.SET_CONFIG, (_e, config) => setConfig(config))
   ipcMain.on(IPC.OPEN_SETTINGS, () => { settingsWindow?.show(); settingsWindow?.focus() })
-  ipcMain.on(IPC.OPEN_MAIN_WINDOW, () => { mainWindow?.show(); mainWindow?.focus() })
-}
-
-export function showBubble(result: { text: string; error?: string }): void {
-  if (!bubbleWindow) return
-  const cursor = screen.getCursorScreenPoint()
-  const { workArea } = screen.getDisplayNearestPoint(cursor)
-  const bw = 360
-  let x = cursor.x + 12
-  if (x + bw > workArea.x + workArea.width) x = cursor.x - bw - 12
-  bubbleWindow.setPosition(x, cursor.y + 12)
-  bubbleWindow.show()
-  bubbleWindow.webContents.send(IPC.PUSH_BUBBLE_RESULT, result)
+  ipcMain.on(IPC.OPEN_MAIN_WINDOW, () => showMainWindow(true))
 }
 
 app.whenReady().then(() => {
   app.dock?.hide()
   mainWindow = createMainWindow()
-  bubbleWindow = createBubbleWindow()
   settingsWindow = createSettingsWindow()
   registerIpcHandlers()
+  void startOcrHelper().catch(() => {
+    // Fallback OCR will still work even if helper prewarm fails.
+  })
   import('./tray').then(({ setupTray }) => setupTray(mainWindow!, settingsWindow!))
   import('./shortcuts').then(({ registerShortcuts }) => registerShortcuts())
+})
+
+app.on('before-quit', () => {
+  isQuitting = true
+  stopOcrHelper()
 })
 
 app.on('window-all-closed', () => { /* menu bar app — never quit on window close */ })

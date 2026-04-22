@@ -2,11 +2,11 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { AppConfig, TranslationResult } from '../shared/types'
 
 contextBridge.exposeInMainWorld('electronAPI', {
-  translateText: (text: string, targetLanguage: string): Promise<TranslationResult> =>
-    ipcRenderer.invoke('translate-text', { text, targetLanguage }),
+  translateText: (text: string): Promise<TranslationResult> =>
+    ipcRenderer.invoke('translate-text', { text, targetLanguage: '' }),
 
-  translateImage: (imagePath: string, targetLanguage: string): Promise<TranslationResult> =>
-    ipcRenderer.invoke('translate-image', { imagePath, targetLanguage }),
+  translateImage: (imagePath: string): Promise<TranslationResult> =>
+    ipcRenderer.invoke('translate-image', { imagePath, targetLanguage: '' }),
 
   getConfig: (): Promise<AppConfig> =>
     ipcRenderer.invoke('get-config'),
@@ -16,13 +16,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   openSettings: (): void =>
     ipcRenderer.send('open-settings'),
-
-  onBubbleResult: (callback: (result: TranslationResult) => void): (() => void) => {
-    const handler = (_: Electron.IpcRendererEvent, result: TranslationResult): void =>
-      callback(result)
-    ipcRenderer.on('push-bubble-result', handler)
-    return () => ipcRenderer.removeListener('push-bubble-result', handler)
-  },
 
   onMainResult: (callback: (result: TranslationResult) => void): (() => void) => {
     const handler = (_: Electron.IpcRendererEvent, result: TranslationResult): void =>

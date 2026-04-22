@@ -1,5 +1,6 @@
-import { Tray, Menu, nativeImage, BrowserWindow } from 'electron'
+import { Tray, Menu, nativeImage, BrowserWindow, app } from 'electron'
 import { join } from 'path'
+import { showMainWindow } from './index'
 
 let tray: Tray | null = null
 
@@ -12,8 +13,8 @@ export function setupTray(mainWindow: BrowserWindow, settingsWindow: BrowserWind
   tray.setContextMenu(Menu.buildFromTemplate([
     {
       label: '打开翻译窗口',
-      accelerator: 'CmdOrCtrl+Shift+T',
-      click: () => { mainWindow.show(); mainWindow.focus() }
+      accelerator: 'Alt+A',
+      click: () => { showMainWindow(true) }
     },
     {
       label: '设置',
@@ -22,9 +23,9 @@ export function setupTray(mainWindow: BrowserWindow, settingsWindow: BrowserWind
     { type: 'separator' },
     {
       label: '退出 translateBar',
-      click: () => { tray?.destroy(); process.exit(0) }
+      click: () => { tray?.destroy(); app.quit() }
     }
   ]))
 
-  tray.on('click', () => { mainWindow.show(); mainWindow.focus() })
+  tray.on('click', () => { showMainWindow(true) })
 }
