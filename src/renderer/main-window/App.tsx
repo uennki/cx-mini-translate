@@ -88,7 +88,7 @@ export default function MainApp(): React.ReactElement {
       minHeight: 0,
       display: 'grid',
       gridTemplateColumns: '1fr',
-      gridTemplateRows: 'minmax(0, 1fr) minmax(0, 1fr)',
+      gridTemplateRows: 'minmax(0, 0.9fr) minmax(0, 0.95fr)',
       gap: 8,
       overflow: 'hidden'
     },
@@ -97,7 +97,7 @@ export default function MainApp(): React.ReactElement {
       display: 'flex',
       flexDirection: 'column',
       gap: 5,
-      padding: 10,
+      padding: 9,
       borderRadius: 12,
       background: '#fcfcfd',
       border: '1px solid #e8ebf0',
@@ -175,7 +175,7 @@ export default function MainApp(): React.ReactElement {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'space-between',
-      gap: 8
+      gap: 6
     },
     footerMeta: {
       fontSize: 10,
@@ -186,26 +186,26 @@ export default function MainApp(): React.ReactElement {
     actions: {
       display: 'flex',
       alignItems: 'center',
-      gap: 6
+      gap: 5
     },
     primary: {
-      padding: '7px 12px',
-      minWidth: 64,
-      borderRadius: 10,
+      padding: '6px 10px',
+      minWidth: 56,
+      borderRadius: 8,
       border: 'none',
       background: '#111214',
       color: '#ffffff',
-      fontSize: 12,
+      fontSize: 11,
       fontWeight: 600,
       cursor: 'pointer'
     },
     secondary: {
-      padding: '7px 10px',
-      borderRadius: 10,
+      padding: '6px 9px',
+      borderRadius: 8,
       border: '1px solid #e1e5ea',
       background: '#ffffff',
       color: '#525866',
-      fontSize: 12,
+      fontSize: 11,
       fontWeight: 600,
       cursor: 'pointer'
     }
