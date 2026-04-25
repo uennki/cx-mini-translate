@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import type { ThemeMode } from '../../shared/types'
 
 export default function MainApp(): React.ReactElement {
   const [inputText, setInputText] = useState('')
@@ -6,9 +7,11 @@ export default function MainApp(): React.ReactElement {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [hasOcrResult, setHasOcrResult] = useState(false)
+  const [themeMode, setThemeMode] = useState<ThemeMode>('light')
+  const [isPinned, setIsPinned] = useState(false)
 
   useEffect(() => {
-    return window.electronAPI.onMainResult((result) => {
+    const offResult = window.electronAPI.onMainResult((result) => {
       setLoading(Boolean(result.loading))
       if (result.sourceText !== undefined) {
         setInputText(result.sourceText)
@@ -22,6 +25,23 @@ export default function MainApp(): React.ReactElement {
         setError('')
       }
     })
+    const offConfig = window.electronAPI.onConfigChanged((config) => {
+      setThemeMode(config.themeMode)
+    })
+    const offPinState = window.electronAPI.onPinStateChanged((pinned) => {
+      setIsPinned(pinned)
+    })
+
+    void window.electronAPI.getConfig().then((config) => {
+      setThemeMode(config.themeMode)
+    })
+    void window.electronAPI.getPinState().then(setIsPinned)
+
+    return () => {
+      offResult()
+      offConfig()
+      offPinState()
+    }
   }, [])
 
   async function handleTranslate(): Promise<void> {
@@ -36,8 +56,14 @@ export default function MainApp(): React.ReactElement {
     else setResultText(result.text)
   }
 
+  async function handleTogglePin(): Promise<void> {
+    const nextPinned = await window.electronAPI.setPinState(!isPinned)
+    setIsPinned(nextPinned)
+  }
+
   const labelText = hasOcrResult ? '识别原文' : '输入文本'
   const inputHint = hasOcrResult ? '截图识别出的原文会显示在这里' : '输入要翻译的文字，按 Command + Enter 快速翻译'
+  const isDark = themeMode === 'dark'
 
   const s: Record<string, React.CSSProperties> = {
     wrap: {
@@ -45,20 +71,22 @@ export default function MainApp(): React.ReactElement {
       minHeight: '100vh',
       boxSizing: 'border-box',
       padding: 0,
-      background: 'linear-gradient(180deg, #f7f8fb 0%, #f2f3f7 100%)',
-      color: '#17181a',
+      background: isDark
+        ? 'linear-gradient(180deg, #13161d 0%, #0c0f15 100%)'
+        : 'linear-gradient(180deg, #f7f8fb 0%, #f2f3f7 100%)',
+      color: isDark ? '#edf1f7' : '#17181a',
       overflow: 'hidden'
     },
     shell: {
       height: '100vh',
       borderRadius: 0,
-      padding: '8px 10px 10px',
-      background: 'rgba(255,255,255,0.92)',
+      padding: '7px 9px 18px',
+      background: isDark ? 'rgba(16, 20, 28, 0.94)' : 'rgba(255,255,255,0.92)',
       border: 'none',
       boxShadow: 'none',
       display: 'flex',
       flexDirection: 'column',
-      gap: 8,
+      gap: 7,
       boxSizing: 'border-box',
       overflow: 'hidden'
     },
@@ -66,29 +94,48 @@ export default function MainApp(): React.ReactElement {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'flex-end',
-      gap: 12
+      gap: 12,
+      minHeight: 28,
+      WebkitAppRegion: 'drag'
+    },
+    pinButton: {
+      minHeight: 24,
+      padding: '4px 9px',
+      borderRadius: 999,
+      border: isPinned
+        ? (isDark ? '1px solid #6f8ec7' : '1px solid #9ab6ed')
+        : (isDark ? '1px solid #2b3442' : '1px solid #e3e6ec'),
+      background: isPinned
+        ? (isDark ? '#233453' : '#eaf1ff')
+        : (isDark ? '#1d2430' : '#f2f4f7'),
+      color: isPinned ? (isDark ? '#dbe7ff' : '#315894') : (isDark ? '#c7d0dd' : '#59606d'),
+      fontSize: 10,
+      fontWeight: 700,
+      cursor: 'pointer',
+      WebkitAppRegion: 'no-drag'
     },
     headerMeta: {
       display: 'flex',
       alignItems: 'center',
       gap: 6,
-      flexShrink: 0
+      flexShrink: 0,
+      WebkitAppRegion: 'no-drag'
     },
     shortcut: {
       fontSize: 10,
       fontWeight: 600,
-      color: '#59606d',
-      background: '#f2f4f7',
-      border: '1px solid #e3e6ec',
+      color: isDark ? '#c7d0dd' : '#59606d',
+      background: isDark ? '#1d2430' : '#f2f4f7',
+      border: isDark ? '1px solid #2b3442' : '1px solid #e3e6ec',
       borderRadius: 999,
       padding: '4px 8px'
     },
     content: {
-      flex: 1,
-      minHeight: 0,
+      flex: '0 0 auto',
+      height: 276,
       display: 'grid',
       gridTemplateColumns: '1fr',
-      gridTemplateRows: 'minmax(0, 0.9fr) minmax(0, 0.95fr)',
+      gridTemplateRows: '130px 138px',
       gap: 8,
       overflow: 'hidden'
     },
@@ -97,10 +144,10 @@ export default function MainApp(): React.ReactElement {
       display: 'flex',
       flexDirection: 'column',
       gap: 5,
-      padding: 9,
-      borderRadius: 12,
-      background: '#fcfcfd',
-      border: '1px solid #e8ebf0',
+      padding: 8,
+      borderRadius: 10,
+      background: isDark ? '#171d27' : '#fcfcfd',
+      border: isDark ? '1px solid #27303d' : '1px solid #e8ebf0',
       boxSizing: 'border-box',
       overflow: 'hidden'
     },
@@ -112,14 +159,14 @@ export default function MainApp(): React.ReactElement {
     },
     label: {
       fontSize: 11,
-      color: '#525866',
+      color: isDark ? '#b6bfcc' : '#525866',
       fontWeight: 600
     },
     badge: {
       fontSize: 9,
-      color: '#667085',
-      background: '#f4f6f8',
-      border: '1px solid #e6eaf0',
+      color: isDark ? '#b3becf' : '#667085',
+      background: isDark ? '#202937' : '#f4f6f8',
+      border: isDark ? '1px solid #2e3948' : '1px solid #e6eaf0',
       borderRadius: 999,
       padding: '2px 6px'
     },
@@ -134,7 +181,7 @@ export default function MainApp(): React.ReactElement {
       fontFamily: 'inherit',
       fontSize: 12,
       lineHeight: 1.5,
-      color: '#15171a',
+      color: isDark ? '#edf1f7' : '#15171a',
       padding: 0,
       overflowY: 'auto'
     },
@@ -144,14 +191,14 @@ export default function MainApp(): React.ReactElement {
       overflowY: 'auto',
       fontSize: 12,
       lineHeight: 1.55,
-      color: '#15171a',
+      color: isDark ? '#edf1f7' : '#15171a',
       whiteSpace: 'pre-wrap'
     },
     hint: {
       flex: 1,
       display: 'flex',
       alignItems: 'center',
-      color: '#9aa1ab',
+      color: isDark ? '#7f8a9a' : '#9aa1ab',
       fontSize: 12,
       lineHeight: 1.5
     },
@@ -159,7 +206,7 @@ export default function MainApp(): React.ReactElement {
       flex: 1,
       display: 'flex',
       alignItems: 'center',
-      color: '#6d727c',
+      color: isDark ? '#adb7c5' : '#6d727c',
       fontSize: 12
     },
     error: {
@@ -179,22 +226,26 @@ export default function MainApp(): React.ReactElement {
     },
     footerMeta: {
       fontSize: 10,
-      color: '#8b8f97',
+      color: isDark ? '#7f8997' : '#8b8f97',
       lineHeight: 1.4,
-      minWidth: 0
+      minWidth: 0,
+      overflow: 'hidden',
+      textOverflow: 'ellipsis',
+      whiteSpace: 'nowrap'
     },
     actions: {
       display: 'flex',
       alignItems: 'center',
-      gap: 5
+      gap: 5,
+      WebkitAppRegion: 'no-drag'
     },
     primary: {
       padding: '6px 10px',
       minWidth: 56,
       borderRadius: 8,
       border: 'none',
-      background: '#111214',
-      color: '#ffffff',
+      background: isDark ? '#e8edf5' : '#111214',
+      color: isDark ? '#10141c' : '#ffffff',
       fontSize: 11,
       fontWeight: 600,
       cursor: 'pointer'
@@ -202,9 +253,9 @@ export default function MainApp(): React.ReactElement {
     secondary: {
       padding: '6px 9px',
       borderRadius: 8,
-      border: '1px solid #e1e5ea',
-      background: '#ffffff',
-      color: '#525866',
+      border: isDark ? '1px solid #313c4c' : '1px solid #e1e5ea',
+      background: isDark ? '#171d27' : '#ffffff',
+      color: isDark ? '#c6d0dd' : '#525866',
       fontSize: 11,
       fontWeight: 600,
       cursor: 'pointer'
@@ -215,6 +266,15 @@ export default function MainApp(): React.ReactElement {
     <div style={s.wrap}>
       <div style={s.shell}>
         <div style={s.topbar}>
+          <button
+            type="button"
+            style={s.pinButton}
+            onClick={handleTogglePin}
+            aria-pressed={isPinned}
+            title={isPinned ? '取消 Pin to Desktop' : 'Pin to Desktop'}
+          >
+            {isPinned ? 'Pinned to Desktop' : 'Pin to Desktop'}
+          </button>
           <div style={s.headerMeta}>
             <div style={s.shortcut}>⌥ A 打开</div>
             <div style={s.shortcut}>⌥ S 截图</div>
@@ -251,7 +311,9 @@ export default function MainApp(): React.ReactElement {
         </div>
 
         <div style={s.footer}>
-          <div style={s.footerMeta}>Command + Enter 可直接开始翻译。打开窗口时会自动清空上一次结果。</div>
+          <div style={s.footerMeta}>
+            {isPinned ? '已固定：点击窗口外不会隐藏，取消 Pin 后恢复自动隐藏。' : '点击窗口外会自动隐藏。Command + Enter 可直接开始翻译。'}
+          </div>
           <div style={s.actions}>
             <button style={s.secondary} onClick={() => window.electronAPI.openSettings()}>设置</button>
             <button style={s.primary} onClick={handleTranslate} disabled={loading}>翻译</button>

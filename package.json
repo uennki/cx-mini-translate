@@ -5,10 +5,11 @@
   "main": "./out/main/index.js",
   "scripts": {
     "start": "electron-vite preview",
-    "dev": "npm run dev:stop && electron-vite dev",
+    "dev": "npm run dev:stop && electron-vite dev --watch",
     "dev:stop": "pkill -f '/Users/zhangjitang/Desktop/translateBar/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron' || true",
     "dev:status": "ps aux | rg '/Users/zhangjitang/Desktop/translateBar/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron|electron-vite' || true",
     "build": "electron-vite build",
+    "build:icon": "zsh ./scripts/generate-macos-icon.sh",
     "test": "vitest run",
     "test:watch": "vitest"
   },

@@ -4,14 +4,44 @@ import { getConfig, setConfig } from './config'
 import { translateImage } from './gemini'
 import { recognizeTextFromImage, startOcrHelper, stopOcrHelper } from './ocr'
 import { translateTextWithEngine } from './translator'
+import { destroyTray, refreshTrayIcon, setupTray } from './tray'
 import { IPC } from '../shared/types'
 import type { TranslateTextRequest, TranslateImageRequest } from '../shared/types'
 
 let mainWindow: BrowserWindow | null = null
 let settingsWindow: BrowserWindow | null = null
 let isQuitting = false
+let isMainWindowPinned = false
+let temporaryTopTimer: NodeJS.Timeout | null = null
 
 export function getMainWindow(): BrowserWindow | null { return mainWindow }
+
+function broadcastPinState(): void {
+  mainWindow?.webContents.send(IPC.PUSH_PIN_STATE, isMainWindowPinned)
+}
+
+function setMainWindowPinned(pinned: boolean): boolean {
+  isMainWindowPinned = pinned
+
+  if (temporaryTopTimer) {
+    clearTimeout(temporaryTopTimer)
+    temporaryTopTimer = null
+  }
+
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setAlwaysOnTop(isMainWindowPinned, 'floating')
+    if (isMainWindowPinned && mainWindow.isVisible()) mainWindow.moveTop()
+  }
+
+  broadcastPinState()
+  return isMainWindowPinned
+}
+
+function broadcastConfig(): void {
+  const config = getConfig()
+  mainWindow?.webContents.send(IPC.PUSH_CONFIG, config)
+  settingsWindow?.webContents.send(IPC.PUSH_CONFIG, config)
+}
 
 function resetMainWindowState(): void {
   mainWindow?.webContents.send(IPC.PUSH_MAIN_RESULT, {
@@ -28,8 +58,14 @@ export function showMainWindow(reset = false): void {
   mainWindow.show()
   mainWindow.focus()
   mainWindow.moveTop()
-  setTimeout(() => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setAlwaysOnTop(false)
+  broadcastPinState()
+
+  if (temporaryTopTimer) clearTimeout(temporaryTopTimer)
+  temporaryTopTimer = setTimeout(() => {
+    temporaryTopTimer = null
+    if (mainWindow && !mainWindow.isDestroyed() && !isMainWindowPinned) {
+      mainWindow.setAlwaysOnTop(false)
+    }
   }, 250)
 }
 
@@ -43,7 +79,7 @@ function loadUrl(win: BrowserWindow, page: string): void {
 
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
-    width: 680, height: 520, minWidth: 620, minHeight: 460, show: false, titleBarStyle: 'hiddenInset',
+    width: 560, height: 360, minWidth: 520, minHeight: 340, show: false, titleBarStyle: 'hiddenInset',
     webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false }
   })
   loadUrl(win, 'main-window')
@@ -51,6 +87,9 @@ function createMainWindow(): BrowserWindow {
     if (isQuitting) return
     e.preventDefault()
     win.hide()
+  })
+  win.on('blur', () => {
+    if (!isMainWindowPinned && !isQuitting) win.hide()
   })
   return win
 }
@@ -97,7 +136,13 @@ function registerIpcHandlers(): void {
   })
 
   ipcMain.handle(IPC.GET_CONFIG, () => getConfig())
-  ipcMain.handle(IPC.SET_CONFIG, (_e, config) => setConfig(config))
+  ipcMain.handle(IPC.SET_CONFIG, (_e, config) => {
+    setConfig(config)
+    broadcastConfig()
+    refreshTrayIcon()
+  })
+  ipcMain.handle(IPC.GET_PIN_STATE, () => isMainWindowPinned)
+  ipcMain.handle(IPC.SET_PIN_STATE, (_e, pinned: boolean) => setMainWindowPinned(Boolean(pinned)))
   ipcMain.on(IPC.OPEN_SETTINGS, () => { settingsWindow?.show(); settingsWindow?.focus() })
   ipcMain.on(IPC.OPEN_MAIN_WINDOW, () => showMainWindow(true))
 }
@@ -110,13 +155,14 @@ app.whenReady().then(() => {
   void startOcrHelper().catch(() => {
     // Fallback OCR will still work even if helper prewarm fails.
   })
-  import('./tray').then(({ setupTray }) => setupTray(mainWindow!, settingsWindow!))
+  setupTray(mainWindow!, settingsWindow!, () => showMainWindow(true))
   import('./shortcuts').then(({ registerShortcuts }) => registerShortcuts())
 })
 
 app.on('before-quit', () => {
   isQuitting = true
   stopOcrHelper()
+  destroyTray()
 })
 
 app.on('window-all-closed', () => { /* menu bar app — never quit on window close */ })

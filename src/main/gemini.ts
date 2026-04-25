@@ -1,15 +1,15 @@
 import { GoogleGenerativeAI } from '@google/generative-ai'
 import * as fs from 'fs'
 import type { TranslationResult } from '../shared/types'
+import { resolveTranslationDirection } from './translation-direction'
 
 const MODEL_NAME = 'gemini-2.5-flash-lite'
-const IMAGE_RESPONSE_SCHEMA = {
+const IMAGE_OCR_RESPONSE_SCHEMA = {
   type: 'object',
   properties: {
-    sourceText: { type: 'string' },
-    translatedText: { type: 'string' }
+    sourceText: { type: 'string' }
   },
-  required: ['sourceText', 'translatedText']
+  required: ['sourceText']
 } as const
 
 function formatGeminiError(err: unknown): string {
@@ -32,22 +32,34 @@ function extractJsonObject(rawText: string): string {
   return rawText.trim()
 }
 
-function parseImageTranslationResponse(rawText: string): TranslationResult {
+function parseImageOcrResponse(rawText: string): string {
   const jsonText = extractJsonObject(rawText)
 
   try {
-    const parsed = JSON.parse(jsonText) as { sourceText?: unknown; translatedText?: unknown }
+    const parsed = JSON.parse(jsonText) as { sourceText?: unknown }
     const sourceText = typeof parsed.sourceText === 'string' ? parsed.sourceText.trim() : ''
-    const translatedText = typeof parsed.translatedText === 'string' ? parsed.translatedText.trim() : ''
-
-    if (sourceText || translatedText) {
-      return { text: translatedText, sourceText }
-    }
+    if (sourceText) return sourceText
   } catch {
     // Fall through to plain-text fallback when the model does not return valid JSON.
   }
 
-  return { text: rawText.trim() }
+  return rawText.trim()
+}
+
+function languageName(language: string): string {
+  return language === 'Chinese' ? 'Simplified Chinese' : language
+}
+
+function targetLanguageRule(targetLanguage: string): string {
+  if (targetLanguage === 'Chinese') {
+    return 'The output must be Simplified Chinese only. Do not output English unless it is an original proper noun or technical term that should remain unchanged.'
+  }
+
+  if (targetLanguage === 'English') {
+    return 'The output must be English only. Do not output Chinese unless it is an original proper noun that should remain unchanged.'
+  }
+
+  return `The output must be ${targetLanguage} only.`
 }
 
 export async function translateText(
@@ -59,9 +71,17 @@ export async function translateText(
   try {
     const genAI = new GoogleGenerativeAI(apiKey)
     const model = genAI.getGenerativeModel({ model: MODEL_NAME })
-    const prompt = `Translate the following text from ${sourceLanguage} to ${targetLanguage}. Return only the translated text, no explanation:\n\n${text}`
+    const prompt = [
+      'You are a strict Chinese-English translation engine.',
+      `Source language: ${languageName(sourceLanguage)}.`,
+      `Target language: ${languageName(targetLanguage)}.`,
+      targetLanguageRule(targetLanguage),
+      'Return only the translated text. Do not explain, paraphrase in the source language, or add markdown.',
+      '',
+      text
+    ].join('\n')
     const result = await model.generateContent(prompt)
-    return { text: result.response.text() }
+    return { text: result.response.text().trim() }
   } catch (err) {
     return { text: '', error: formatGeminiError(err) }
   }
@@ -77,22 +97,24 @@ export async function translateImage(
       model: MODEL_NAME,
       generationConfig: {
         responseMimeType: 'application/json',
-        responseSchema: IMAGE_RESPONSE_SCHEMA
+        responseSchema: IMAGE_OCR_RESPONSE_SCHEMA
       }
     })
     const base64Image = fs.readFileSync(imagePath).toString('base64')
     const result = await model.generateContent([
       [
         'Extract all readable text from this image.',
-        'Detect whether the recognized text is primarily Chinese or English.',
-        'If the source text is Chinese, translate it to English.',
-        'If the source text is English, translate it to Chinese.',
-        'Return JSON only with the fields sourceText and translatedText.',
+        'Return JSON only with the field sourceText.',
         'Do not include markdown fences or extra explanation.'
       ].join('\n'),
       { inlineData: { mimeType: 'image/png', data: base64Image } }
     ])
-    return parseImageTranslationResponse(result.response.text())
+    const sourceText = parseImageOcrResponse(result.response.text())
+    if (!sourceText) return { text: '', sourceText: '', error: '未识别到可翻译文本' }
+
+    const { sourceLanguage, targetLanguage } = resolveTranslationDirection(sourceText)
+    const translated = await translateText(apiKey, sourceText, sourceLanguage, targetLanguage)
+    return { ...translated, sourceText }
   } catch (err) {
     return { text: '', error: formatGeminiError(err) }
   }

@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react'
-import type { TranslationEngine } from '../../shared/types'
+import React, { useEffect, useRef, useState } from 'react'
+import type { ThemeMode, TranslationEngine } from '../../shared/types'
+
 const ENGINES: Array<{
   id: TranslationEngine
   name: string
@@ -28,62 +29,116 @@ const SHORTCUTS = [
   { key: '⌥ S', title: '截图 OCR 翻译', description: '框选屏幕区域后，自动识别原文并翻译到主窗口。' }
 ] as const
 
+const THEMES: Array<{
+  id: ThemeMode
+  name: string
+  badge: string
+  summary: string
+}> = [
+  {
+    id: 'light',
+    name: '浅色',
+    badge: '默认',
+    summary: '更接近当前这套界面风格，适合日间使用。'
+  },
+  {
+    id: 'dark',
+    name: '深色',
+    badge: '夜间',
+    summary: '降低眩光，对深色桌面和夜间环境更友好。'
+  }
+] as const
+
 export default function SettingsApp(): React.ReactElement {
   const [apiKey, setApiKey] = useState('')
   const [translationEngine, setTranslationEngine] = useState<TranslationEngine>('gemini')
-  const [saved, setSaved] = useState(false)
+  const [themeMode, setThemeMode] = useState<ThemeMode>('light')
   const [activeTab, setActiveTab] = useState<'general' | 'shortcuts'>('general')
+  const [saveMessage, setSaveMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+  const saveMessageTimerRef = useRef<number | null>(null)
+
+  function showSaveMessage(message: { type: 'success' | 'error'; text: string }): void {
+    if (saveMessageTimerRef.current) {
+      window.clearTimeout(saveMessageTimerRef.current)
+    }
+    setSaveMessage(message)
+    saveMessageTimerRef.current = window.setTimeout(() => {
+      setSaveMessage(null)
+      saveMessageTimerRef.current = null
+    }, 1500)
+  }
 
   useEffect(() => {
     window.electronAPI.getConfig().then((c) => {
       setApiKey(c.apiKey)
       setTranslationEngine(c.translationEngine)
+      setThemeMode(c.themeMode)
     })
+
+    const offConfig = window.electronAPI.onConfigChanged((config) => {
+      setApiKey(config.apiKey)
+      setTranslationEngine(config.translationEngine)
+      setThemeMode(config.themeMode)
+    })
+
+    return () => {
+      if (saveMessageTimerRef.current) {
+        window.clearTimeout(saveMessageTimerRef.current)
+      }
+      offConfig()
+    }
   }, [])
 
   async function handleSave(): Promise<void> {
-    await window.electronAPI.setConfig({ apiKey, translationEngine })
-    setSaved(true)
-    setTimeout(() => setSaved(false), 2000)
+    try {
+      await window.electronAPI.setConfig({ apiKey, translationEngine, themeMode })
+      showSaveMessage({ type: 'success', text: '保存成功' })
+    } catch (error) {
+      showSaveMessage({
+        type: 'error',
+        text: error instanceof Error ? error.message : '保存失败，请稍后重试'
+      })
+    }
   }
+
+  const isDark = themeMode === 'dark'
 
   const s: Record<string, React.CSSProperties> = {
     wrap: {
+      position: 'relative',
       fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif',
-      minHeight: '100vh',
+      height: '100vh',
       boxSizing: 'border-box',
       padding: 0,
-      background: 'linear-gradient(180deg, #f7f8fb 0%, #f2f3f7 100%)',
-      color: '#15171a',
+      background: isDark
+        ? 'linear-gradient(180deg, #13161d 0%, #0c0f15 100%)'
+        : 'linear-gradient(180deg, #f7f8fb 0%, #f2f3f7 100%)',
+      color: isDark ? '#edf1f7' : '#15171a',
       overflow: 'hidden'
     },
     shell: {
-      minHeight: '100vh',
+      height: '100%',
       borderRadius: 0,
-      background: 'rgba(255,255,255,0.94)',
+      background: isDark ? 'rgba(16, 20, 28, 0.96)' : 'rgba(255,255,255,0.94)',
       border: 'none',
       boxShadow: 'none',
-      padding: '10px 12px 12px',
+      padding: '20px 12px 12px',
       boxSizing: 'border-box',
       display: 'flex',
       flexDirection: 'column',
-      gap: 10,
+      gap: 12,
       overflow: 'hidden'
-    },
-    saveStatus: {
-      fontSize: 11,
-      color: saved ? '#0a7b34' : '#8b8f97',
-      background: saved ? '#edf9f0' : '#f4f6f8',
-      border: `1px solid ${saved ? '#ccefd6' : '#e6eaf0'}`,
-      borderRadius: 999,
-      padding: '5px 9px',
-      whiteSpace: 'nowrap'
     },
     topbar: {
       display: 'flex',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: 10
+      justifyContent: 'flex-end',
+      gap: 10,
+      minHeight: 44,
+      paddingLeft: 72,
+      paddingRight: 8,
+      paddingTop: 6,
+      boxSizing: 'border-box'
     },
     tabs: {
       display: 'inline-flex',
@@ -91,8 +146,8 @@ export default function SettingsApp(): React.ReactElement {
       gap: 4,
       padding: 3,
       borderRadius: 999,
-      background: '#f4f6f8',
-      border: '1px solid #e6eaf0',
+      background: isDark ? '#1d2430' : '#f4f6f8',
+      border: isDark ? '1px solid #2b3442' : '1px solid #e6eaf0',
       width: 'fit-content'
     },
     tab: {
@@ -100,15 +155,15 @@ export default function SettingsApp(): React.ReactElement {
       borderRadius: 999,
       border: 'none',
       background: 'transparent',
-      color: '#68707c',
+      color: isDark ? '#b4becd' : '#68707c',
       fontSize: 12,
       fontWeight: 600,
       cursor: 'pointer'
     },
     tabActive: {
-      background: '#ffffff',
-      color: '#111214',
-      boxShadow: '0 1px 3px rgba(15, 23, 42, 0.08)'
+      background: isDark ? '#2a3341' : '#ffffff',
+      color: isDark ? '#f4f7fb' : '#111214',
+      boxShadow: isDark ? '0 1px 3px rgba(0, 0, 0, 0.28)' : '0 1px 3px rgba(15, 23, 42, 0.08)'
     },
     body: {
       flex: 1,
@@ -116,83 +171,85 @@ export default function SettingsApp(): React.ReactElement {
       display: 'flex',
       flexDirection: 'column',
       gap: 10,
-      overflow: 'auto'
+      overflowY: 'auto',
+      overflowX: 'hidden',
+      paddingBottom: 8
     },
     card: {
       borderRadius: 14,
-      background: '#fcfcfd',
-      border: '1px solid #e8ebf0',
-      padding: 14
+      background: isDark ? '#171d27' : '#fcfcfd',
+      border: isDark ? '1px solid #27303d' : '1px solid #e8ebf0',
+      padding: 12
     },
     sectionHeader: {
       display: 'flex',
       flexDirection: 'column',
       gap: 4,
-      marginBottom: 12
+      marginBottom: 10
     },
     sectionTitle: {
       fontSize: 14,
       fontWeight: 700,
-      color: '#111214'
+      color: isDark ? '#edf1f7' : '#111214'
     },
     sectionText: {
       fontSize: 12,
       lineHeight: 1.55,
-      color: '#6d727c'
+      color: isDark ? '#98a4b4' : '#6d727c'
     },
     engineList: {
       display: 'grid',
-      gap: 10
+      gap: 8
     },
     engineCard: {
       width: '100%',
       textAlign: 'left',
       borderRadius: 14,
-      border: '1px solid #e6eaf0',
-      background: '#ffffff',
-      padding: 12,
+      border: isDark ? '1px solid #2c3645' : '1px solid #e6eaf0',
+      background: isDark ? '#1b2330' : '#ffffff',
+      padding: 10,
       cursor: 'pointer'
     },
     engineActive: {
-      borderColor: '#cfdafc',
-      background: '#f7f9ff',
-      boxShadow: '0 0 0 3px rgba(74, 120, 255, 0.08)'
+      borderColor: isDark ? '#5d77b2' : '#cfdafc',
+      background: isDark ? '#222c3b' : '#f7f9ff',
+      boxShadow: isDark ? '0 0 0 3px rgba(102, 142, 214, 0.12)' : '0 0 0 3px rgba(74, 120, 255, 0.08)'
     },
     engineTop: {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: 12,
-      marginBottom: 5
+      marginBottom: 4
     },
     engineName: {
       fontSize: 14,
       fontWeight: 700,
-      color: '#111214'
+      color: isDark ? '#edf1f7' : '#111214'
     },
     engineBadge: {
       fontSize: 10,
       fontWeight: 700,
-      color: '#4d6498',
-      background: '#eef3ff',
-      border: '1px solid #dde8ff',
+      color: isDark ? '#c1d2ff' : '#4d6498',
+      background: isDark ? '#233149' : '#eef3ff',
+      border: isDark ? '1px solid #344766' : '1px solid #dde8ff',
       borderRadius: 999,
       padding: '3px 7px'
     },
     engineSummary: {
       fontSize: 12,
       lineHeight: 1.5,
-      color: '#2f3440',
-      marginBottom: 4
+      color: isDark ? '#d7dee8' : '#2f3440',
+      marginBottom: 3
     },
     engineDetail: {
       fontSize: 11,
       lineHeight: 1.6,
-      color: '#7a808b'
+      color: isDark ? '#92a0b2' : '#7a808b'
     },
     fieldGrid: {
       display: 'grid',
-      gap: 14
+      gap: 10
     },
     field: {
       display: 'flex',
@@ -202,86 +259,115 @@ export default function SettingsApp(): React.ReactElement {
     label: {
       fontSize: 12,
       fontWeight: 600,
-      color: '#525866'
+      color: isDark ? '#c2ccd9' : '#525866'
     },
     input: {
       width: '100%',
       boxSizing: 'border-box',
       borderRadius: 10,
-      border: '1px solid #e1e5ea',
-      background: '#ffffff',
+      border: isDark ? '1px solid #313c4c' : '1px solid #e1e5ea',
+      background: isDark ? '#111723' : '#ffffff',
       padding: '10px 11px',
       fontSize: 13,
-      color: '#111214',
+      color: isDark ? '#edf1f7' : '#111214',
       outline: 'none'
     },
     helper: {
       fontSize: 11,
       lineHeight: 1.6,
-      color: '#7a808b'
+      color: isDark ? '#92a0b2' : '#7a808b'
     },
     footer: {
       display: 'flex',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: 12
+      justifyContent: 'flex-end',
+      gap: 12,
+      marginTop: 'auto',
+      paddingTop: 2
     },
-    footerHint: {
-      fontSize: 11,
-      lineHeight: 1.6,
-      color: '#8b8f97',
-      maxWidth: 380
+    toast: {
+      position: 'absolute',
+      left: '50%',
+      bottom: 28,
+      transform: 'translateX(-50%)',
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: 8,
+      minWidth: 124,
+      maxWidth: 'calc(100% - 48px)',
+      padding: '10px 14px',
+      borderRadius: 12,
+      border: '1px solid rgba(255,255,255,0.72)',
+      boxShadow: isDark ? '0 18px 38px rgba(0, 0, 0, 0.36)' : '0 18px 38px rgba(15, 23, 42, 0.14)',
+      backdropFilter: 'blur(14px)',
+      WebkitBackdropFilter: 'blur(14px)',
+      fontSize: 13,
+      fontWeight: 700,
+      lineHeight: 1,
+      pointerEvents: 'none',
+      transition: 'opacity 180ms ease, transform 180ms ease'
+    },
+    toastSuccess: {
+      background: 'rgba(235, 248, 240, 0.92)',
+      color: '#1d6b3a'
+    },
+    toastError: {
+      background: 'rgba(253, 238, 241, 0.94)',
+      color: '#b3344a'
+    },
+    toastDot: {
+      width: 8,
+      height: 8,
+      borderRadius: '50%',
+      flexShrink: 0,
+      background: 'currentColor',
+      boxShadow: '0 0 0 4px rgba(255,255,255,0.28)'
     },
     saveButton: {
       padding: '8px 14px',
       borderRadius: 10,
       border: 'none',
-      background: '#111214',
-      color: '#ffffff',
+      background: isDark ? '#e8edf5' : '#111214',
+      color: isDark ? '#10141c' : '#ffffff',
       fontSize: 12,
       fontWeight: 600,
       cursor: 'pointer'
     },
     shortcutList: {
       display: 'grid',
-      gap: 10
+      gap: 8
     },
     shortcutCard: {
       borderRadius: 14,
-      background: '#ffffff',
-      border: '1px solid #e6eaf0',
-      padding: 12
+      background: isDark ? '#1b2330' : '#ffffff',
+      border: isDark ? '1px solid #2c3645' : '1px solid #e6eaf0',
+      padding: 10
     },
     shortcutTop: {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: 12,
-      marginBottom: 5
+      marginBottom: 4
     },
     shortcutTitle: {
       fontSize: 13,
       fontWeight: 700,
-      color: '#111214'
+      color: isDark ? '#edf1f7' : '#111214'
     },
     shortcutKey: {
       fontSize: 11,
       fontWeight: 700,
-      color: '#4d6498',
-      background: '#eef3ff',
-      border: '1px solid #dde8ff',
+      color: isDark ? '#c1d2ff' : '#4d6498',
+      background: isDark ? '#233149' : '#eef3ff',
+      border: isDark ? '1px solid #344766' : '1px solid #dde8ff',
       borderRadius: 999,
       padding: '3px 7px'
     },
     shortcutDesc: {
       fontSize: 12,
       lineHeight: 1.6,
-      color: '#5b616d'
-    },
-    shortcutHint: {
-      fontSize: 11,
-      lineHeight: 1.6,
-      color: '#7a808b'
+      color: isDark ? '#aeb9c7' : '#5b616d'
     }
   }
 
@@ -289,7 +375,6 @@ export default function SettingsApp(): React.ReactElement {
     <div style={s.wrap}>
       <div style={s.shell}>
         <div style={s.topbar}>
-          <div style={s.saveStatus}>{saved ? '设置已保存' : '未保存更改'}</div>
           <div style={s.tabs}>
             <button
               style={{ ...s.tab, ...(activeTab === 'general' ? s.tabActive : {}) }}
@@ -309,6 +394,29 @@ export default function SettingsApp(): React.ReactElement {
         <div style={s.body}>
           {activeTab === 'general' && (
             <>
+              <div style={s.card}>
+                <div style={s.sectionHeader}>
+                  <div style={s.sectionTitle}>主题配色</div>
+                  <div style={s.sectionText}>只提供浅色和深色两套固定主题，默认是浅色。保存后主窗口和设置页都会立即切换。</div>
+                </div>
+                <div style={s.engineList}>
+                  {THEMES.map((theme) => (
+                    <button
+                      key={theme.id}
+                      type="button"
+                      style={{ ...s.engineCard, ...(themeMode === theme.id ? s.engineActive : {}) }}
+                      onClick={() => setThemeMode(theme.id)}
+                    >
+                      <div style={s.engineTop}>
+                        <div style={s.engineName}>{theme.name}</div>
+                        <div style={s.engineBadge}>{theme.badge}</div>
+                      </div>
+                      <div style={s.engineSummary}>{theme.summary}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div style={s.card}>
                 <div style={s.sectionHeader}>
                   <div style={s.sectionTitle}>翻译引擎</div>
@@ -358,7 +466,6 @@ export default function SettingsApp(): React.ReactElement {
               </div>
 
               <div style={s.footer}>
-                <div style={s.footerHint}>如果截图翻译没有响应，先确认应用正在运行，并且系统截图权限已经授权。</div>
                 <button style={s.saveButton} onClick={handleSave}>保存设置</button>
               </div>
             </>
@@ -389,12 +496,24 @@ export default function SettingsApp(): React.ReactElement {
                   <div style={s.sectionTitle}>使用说明</div>
                   <div style={s.sectionText}>主窗口会在每次打开时自动清空上一次内容。截图翻译会先识别原文，再把翻译结果填回主窗口。</div>
                 </div>
-                <div style={s.shortcutHint}>如果某个快捷键没有生效，先退出所有旧的开发实例，再重新运行 `npm run dev`。</div>
               </div>
             </>
           )}
         </div>
       </div>
+      {saveMessage && (
+        <div
+          aria-live="polite"
+          role="status"
+          style={{
+            ...s.toast,
+            ...(saveMessage.type === 'error' ? s.toastError : s.toastSuccess)
+          }}
+        >
+          <span style={s.toastDot} />
+          <span>{saveMessage.text}</span>
+        </div>
+      )}
     </div>
   )
 }
