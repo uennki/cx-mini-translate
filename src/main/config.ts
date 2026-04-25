@@ -24,7 +24,8 @@ function getEnvApiKey(): string {
 
 const DEFAULT_CONFIG: AppConfig = {
   apiKey: '',
-  translationEngine: 'gemini'
+  translationEngine: 'gemini',
+  themeMode: 'light'
 }
 
 function getConfigPath(): string {
@@ -39,7 +40,8 @@ function readStoredConfig(): AppConfig {
     const raw = JSON.parse(readFileSync(configPath, 'utf8')) as Partial<AppConfig>
     return {
       apiKey: typeof raw.apiKey === 'string' ? raw.apiKey : DEFAULT_CONFIG.apiKey,
-      translationEngine: raw.translationEngine === 'system' ? 'system' : DEFAULT_CONFIG.translationEngine
+      translationEngine: raw.translationEngine === 'system' ? 'system' : DEFAULT_CONFIG.translationEngine,
+      themeMode: raw.themeMode === 'dark' ? 'dark' : DEFAULT_CONFIG.themeMode
     }
   } catch {
     return { ...DEFAULT_CONFIG }
@@ -50,7 +52,8 @@ export function getConfig(): AppConfig {
   const storedConfig = readStoredConfig()
   return {
     apiKey: storedConfig.apiKey || getEnvApiKey(),
-    translationEngine: storedConfig.translationEngine
+    translationEngine: storedConfig.translationEngine,
+    themeMode: storedConfig.themeMode
   }
 }
 

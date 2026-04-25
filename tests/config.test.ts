@@ -32,6 +32,7 @@ describe('config', () => {
     const config = getConfig()
     expect(config.apiKey).toBe('')
     expect(config.translationEngine).toBe('gemini')
+    expect(config.themeMode).toBe('light')
   })
 
   it('getConfig falls back to env api key when file config is empty', () => {
@@ -49,7 +50,7 @@ describe('config', () => {
     expect(mockMkdirSync).toHaveBeenCalled()
     expect(mockWriteFileSync).toHaveBeenCalledWith(
       '/tmp/translatebar-test/config.json',
-      JSON.stringify({ apiKey: 'test-key-123', translationEngine: 'gemini' }, null, 2)
+      JSON.stringify({ apiKey: 'test-key-123', translationEngine: 'gemini', themeMode: 'light' }, null, 2)
     )
   })
 
@@ -61,7 +62,14 @@ describe('config', () => {
 
     expect(mockWriteFileSync).toHaveBeenCalledWith(
       '/tmp/translatebar-test/config.json',
-      JSON.stringify({ apiKey: 'stored-key', translationEngine: 'system' }, null, 2)
+      JSON.stringify({ apiKey: 'stored-key', translationEngine: 'system', themeMode: 'light' }, null, 2)
     )
+  })
+
+  it('reads dark theme from stored config', () => {
+    mockExistsSync.mockReturnValue(true)
+    mockReadFileSync.mockReturnValue(JSON.stringify({ apiKey: 'stored-key', translationEngine: 'gemini', themeMode: 'dark' }))
+
+    expect(getConfig().themeMode).toBe('dark')
   })
 })
